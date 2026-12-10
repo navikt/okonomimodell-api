@@ -35,6 +35,7 @@ public class HttpLoggingFilter extends OncePerRequestFilter {
 
 	private static final String CORRELATION_ID_HEADER = "x-correlation-id";
 	private static final String NULL_CORRELATION_ID = "null";
+	private static final String MASKED_AUTHORIZATION = "Bearer [MASKERT]";
 
 	private final KallLoggJpaRepository kallLoggJpaRepository;
 	private final OebsResponseHolder oebsResponseHolder;
@@ -140,7 +141,11 @@ public class HttpLoggingFilter extends OncePerRequestFilter {
 		HttpHeaders headers = new HttpHeaders();
 
 		for (String headerName : Collections.list(request.getHeaderNames())) {
-			headers.addAll(headerName, Collections.list(request.getHeaders(headerName)));
+			if (HttpHeaders.AUTHORIZATION.equalsIgnoreCase(headerName)) {
+				headers.set(headerName, MASKED_AUTHORIZATION);
+			} else {
+				headers.addAll(headerName, Collections.list(request.getHeaders(headerName)));
+			}
 		}
 		return headers;
 	}
