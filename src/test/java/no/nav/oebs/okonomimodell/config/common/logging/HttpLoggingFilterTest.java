@@ -2,6 +2,7 @@ package no.nav.oebs.okonomimodell.config.common.logging;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import no.nav.oebs.okonomimodell.repository.entity.KallLogg;
 import no.nav.oebs.okonomimodell.repository.KallLoggJpaRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,10 +11,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -73,6 +77,28 @@ class HttpLoggingFilterTest {
     }
 
     @Test
+    void doFilterInternal_shouldMaskAuthorizationOnlyInSavedRequest() throws ServletException, IOException {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/segmenter");
+        String headerName = "aUtHoRiZaTiOn";
+        List<String> originalValues = List.of("Bearer fake-value-one", "Basic fake-value-two");
+        originalValues.forEach(value -> request.addHeader(headerName, value));
+        request.addHeader("X-Test", "unchanged");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        httpLoggingFilter.doFilterInternal(request, response, (chainRequest, chainResponse) -> {
+            HttpServletRequest httpRequest = (HttpServletRequest) chainRequest;
+            assertEquals(originalValues.getFirst(), httpRequest.getHeader(HttpHeaders.AUTHORIZATION));
+            assertEquals(originalValues, Collections.list(httpRequest.getHeaders(HttpHeaders.AUTHORIZATION)));
+        });
+
+        ArgumentCaptor<KallLogg> captor = ArgumentCaptor.forClass(KallLogg.class);
+        verify(kallLoggJpaRepository).save(captor.capture());
+
+        assertEquals("GET /segmenter\naUtHoRiZaTiOn: Bearer [MASKERT]\nX-Test: unchanged\n",
+                captor.getValue().getRequest());
+    }
+
+    @Test
     void doFilterInternal_shouldSaveNullCorrelationIdWhenMissing() throws ServletException, IOException {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/segmenter");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -84,6 +110,7 @@ class HttpLoggingFilterTest {
 
         KallLogg savedLogg = captor.getValue();
         assertEquals("null", savedLogg.getKorrelasjonId());
+        assertEquals("GET /segmenter\n", savedLogg.getRequest());
     }
 
     @Test
